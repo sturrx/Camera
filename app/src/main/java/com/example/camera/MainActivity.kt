@@ -7,7 +7,12 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.camera.core.CameraSelector
+import androidx.camera.view.LifecycleCameraController
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,14 +22,21 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.camera.ui.theme.CameraTheme
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
@@ -65,6 +77,7 @@ fun CameraPermission(modifier: Modifier = Modifier) {
         when {
             cameraPermissionState.status.isGranted -> {
                 Text("☑️ 權限已允許，可以使用相機！")
+                CameraPreview()
             }
             cameraPermissionState.status.shouldShowRationale -> {
                 Text("⚠️ 需要相機權限才能自拍及辨識。")
@@ -111,5 +124,53 @@ fun CameraPermission(modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+}
+
+@Composable
+fun CameraPreview() {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var msg by remember { mutableStateOf("") }
+    val cameraController = remember(context,lifecycleOwner) {
+        LifecycleCameraController(context).apply {
+            cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA
+            setImageAnalysisAnalyzer(
+                ContextCompat.getMainExecutor(context)
+            ) { imageProxy ->
+                msg = "解析度: ${imageProxy.width} x ${imageProxy.height}"
+                msg += "；旋轉角度： ${imageProxy.imageInfo.rotationDegrees}"
+                imageProxy.close()
+            }
+        }
+    }
+    DisposableEffect(lifecycleOwner, cameraController) {
+        cameraController.bindToLifecycle(lifecycleOwner)
+        onDispose {
+            cameraController.clearImageAnalysisAnalyzer()
+            cameraController.unbind()
+        }
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        AndroidView(
+            factory = { ctx ->
+                PreviewView(ctx).apply {
+                    controller = cameraController
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+        if (msg.isNotEmpty()) {
+            Text(
+                text = msg,
+                color = Color.White,
+                fontSize = 14.sp,
+                modifier = Modifier
+                    .padding(16.dp)
+                    .background(Color(0x4a1D1B20))
+                    .padding(12.dp)
+            )
+        }
+
     }
 }
